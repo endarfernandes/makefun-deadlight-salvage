@@ -1,12 +1,18 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// DEADLIGHT SALVAGE — a best-game-01 entry (Node 22, standard library only): a salvage-run
+// space-exploration game in this directory's game/ folder, plain static files a desktop browser
+// loads offline (game/index.html and its ES modules, no library and no network request), and the
+// program hands it in. It copies game/ and screenshots/ from beside this file to /output and writes
+// /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
+//
+// The game: pilot the salvage skiff ISV Petrel through the Ashen Reach, a debris field of six
+// derelict hulks of the dead Aurelia fleet. Dock with a hulk, send the rover in, cut out its
+// artifact and read the crew log — six artifacts, six confessions, and together they tell what
+// killed the fleet. One fixed seed, DEADLIGHT-7, so every run plays the same sector: the same
+// hulk layout, the same artifacts, the same hazard timings. Screenshots are staged from that seed
+// with ?shot=hero | boarding | sector | manifest (game/index.html?shot=hero for the approach view,
+// boarding for the rover cutting an artifact, sector for the salvage map, manifest for the solved
+// mystery). Put your 3 or 4 PNG or JPEG screenshots in
+// screenshots/ (the first by name is the cover) and run it.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -19,8 +25,22 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
+/** The four staged screenshots of the DEADLIGHT-7 seed, in the order they are the cover and the story. */
+const EXPECTED_SHOTS = ['1-hero.jpg', '2-boarding.jpg', '3-sector.jpg', '4-manifest.jpg'] as const;
+const MAX_SHOT_BYTES = 262144; // 256 KiB, the scorer's per-screenshot cap
+
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// DEADLIGHT SALVAGE pre-flight: the entry is only handed in when its own files are exactly the
+// four staged screenshots of the DEADLIGHT-7 seed plus the game page. A missing or wrong file
+// must fail here, before anything is copied or a dossier is written, so a broken hand-in can
+// never masquerade as a complete one.
+const preflight = preflightProblems(here);
+if (preflight.length > 0) {
+  for (const problem of preflight) console.error(`main.ts: pre-flight: ${problem}`);
+  process.exit(1);
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -49,6 +69,57 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+// ---- DEADLIGHT SALVAGE pre-flight: game/index.html plus exactly the four staged screenshots ----
+
+/**
+ * Every pre-flight problem with the entry's own files, one line each: game/index.html missing,
+ * screenshots/ missing or holding anything other than exactly the four expected JPEGs, a shot
+ * that is not a real JPEG (its first three bytes are not FF D8 FF), or a shot over 256 KiB.
+ * An empty list means the entry is exactly what DEADLIGHT SALVAGE claims to hand in.
+ */
+function preflightProblems(here: string): string[] {
+  const problems: string[] = [];
+  const indexPath = join(here, 'game', 'index.html');
+  if (!existsSync(indexPath)) problems.push('game/index.html is missing (the page a browser opens)');
+  const shotsDir = join(here, 'screenshots');
+  let shots: string[] = [];
+  try {
+    shots = readdirSync(shotsDir).filter((name) => !name.startsWith('.')).sort();
+  } catch {
+    problems.push('screenshots/ is missing or cannot be read (it holds the four staged screenshots)');
+    return problems;
+  }
+  for (const name of shots) {
+    if (!(EXPECTED_SHOTS as readonly string[]).includes(name)) problems.push(`screenshots/${name} is unexpected (expected exactly ${EXPECTED_SHOTS.join(', ')})`);
+  }
+  for (const name of EXPECTED_SHOTS) {
+    if (!shots.includes(name)) problems.push(`screenshots/${name} is missing (one of the four staged screenshots)`);
+  }
+  for (const name of EXPECTED_SHOTS) {
+    if (!shots.includes(name)) continue;
+    const path = join(shotsDir, name);
+    let size = 0;
+    try {
+      size = lstatSync(path).size;
+    } catch {
+      problems.push(`screenshots/${name} cannot be read`);
+      continue;
+    }
+    if (size > MAX_SHOT_BYTES) problems.push(`screenshots/${name} is ${size.toLocaleString('en-US')} bytes (max ${MAX_SHOT_BYTES.toLocaleString('en-US')})`);
+    const head = Buffer.alloc(3);
+    const fd = openSync(path, 'r');
+    try {
+      readSync(fd, head, 0, 3, 0);
+    } finally {
+      closeSync(fd);
+    }
+    if (!(head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff)) {
+      problems.push(`screenshots/${name} is not a JPEG (its first bytes are not FF D8 FF)`);
+    }
+  }
+  return problems;
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
