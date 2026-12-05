@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deadlight Salvage — board the dead ships</title>
+<style>
+  :root {
+    --bg: #05070d; --panel: #0a0f1c; --panel2: #0d1526; --line: #1d2b45; --line2: #2a3c5e;
+    --cyan: #57d9e8; --amber: #ffb454; --rust: #e08a3c; --bone: #e8e6df; --dim: #8fa3bf;
+    --red: #ff5a5a; --green: #7ee2a0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--bone);
+    font-family: ui-monospace, "IBM Plex Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
+  #app { display: grid; grid-template-rows: 46px 1fr 52px; height: 100vh; }
+  header { display: flex; align-items: center; gap: 14px; padding: 0 12px; background: var(--panel);
+    border-bottom: 1px solid var(--line); }
+  header .title { font-size: 19px; font-weight: 800; letter-spacing: 2px; color: var(--amber); white-space: nowrap; }
+  header .sector { font-size: 11px; color: var(--cyan); letter-spacing: 1px; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  .hstat { font-size: 12px; color: var(--bone); white-space: nowrap; }
+  .hstat b { color: var(--amber); font-size: 14px; }
+  .hstat .lbl { color: var(--dim); font-size: 10px; letter-spacing: 1px; }
+  #mid { display: grid; grid-template-columns: 216px 1fr 296px; min-height: 0; }
+  aside { background: var(--panel); padding: 10px; overflow-y: auto; min-height: 0; }
+  #left { border-right: 1px solid var(--line); }
+  #right { border-left: 1px solid var(--line); }
+  .box { border: 1px solid var(--line); background: var(--panel2); padding: 8px 9px; margin-bottom: 10px; }
+  .box h2 { margin: 0 0 7px; font-size: 11px; letter-spacing: 2px; color: var(--cyan); font-weight: 700;
+    border-bottom: 1px solid var(--line); padding-bottom: 5px; }
+  .box h2 .r { float: right; color: var(--amber); }
+  .bar-row { margin-bottom: 8px; }
+  .bar-row .bl { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; }
+  .bar-row .bl .v { color: var(--bone); font-weight: 700; }
+  .bar { height: 10px; background: #060a13; border: 1px solid var(--line2); }
+  .bar i { display: block; height: 100%; }
+  .bar .fuel { background: var(--cyan); } .bar .hull { background: var(--green); }
+  .bar .oxy { background: var(--amber); }
+  .bar.low i { background: var(--red) !important; }
+  .kv { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; border-bottom: 1px dashed #16233c; }
+  .kv:last-child { border-bottom: 0; }
+  .kv .k { color: var(--dim); font-size: 11px; letter-spacing: 1px; }
+  .kv .v { font-weight: 700; color: var(--bone); }
+  .kv .v.amber { color: var(--amber); } .kv .v.cyan { color: var(--cyan); }
+  .btn { display: block; width: 100%; margin: 5px 0; padding: 8px 6px; font: inherit; font-size: 12px;
+    letter-spacing: 1px; font-weight: 700; text-align: left; cursor: pointer; color: var(--bone);
+    background: #101a30; border: 1px solid var(--line2); }
+  .btn:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); }
+  .btn:disabled { opacity: .38; cursor: default; }
+  .btn .key { float: right; color: var(--amber); font-size: 10px; border: 1px solid var(--line2); padding: 1px 5px; }
+  .btn.primary { background: #3a2408; border-color: var(--amber); color: var(--amber); }
+  .keys { font-size: 10.5px; color: var(--dim); line-height: 1.7; }
+  .keys b { color: var(--bone); }
+  #stage { position: relative; min-width: 0; min-height: 0; background: #03050a; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #modeTag { position: absolute; top: 8px; left: 10px; font-size: 11px; letter-spacing: 2px; color: var(--cyan);
+    background: rgba(5,8,15,.78); border: 1px solid var(--line2); padding: 4px 8px; pointer-events: none; }
+  #modeTag b { color: var(--amber); }
+  #toast { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 13px;
+    color: var(--amber); background: rgba(5,8,15,.85); border: 1px solid var(--amber); padding: 6px 12px;
+    pointer-events: none; white-space: nowrap; }
+  #minimap { width: 100%; height: 148px; display: block; background: #04060c; border: 1px solid var(--line2); }
+  #logList { list-style: none; margin: 0; padding: 0; font-size: 11px; line-height: 1.4; }
+  #logList li { padding: 4px 2px; border-bottom: 1px dashed #16233c; }
+  #logList li.more { color: var(--dim); font-style: italic; border-bottom: 0; }
+  #logList li .t { color: var(--amber); font-weight: 700; }
+  #logList li .d { color: var(--bone); }
+  #logList li.locked { color: var(--dim); }
+  #logList li.locked .t { color: var(--dim); }
+  .obj { font-size: 12px; line-height: 1.6; }
+  .obj .done { color: var(--green); } .obj .todo { color: var(--bone); }
+  footer { display: flex; align-items: center; gap: 12px; padding: 0 12px; background: var(--panel);
+    border-top: 1px solid var(--line); font-size: 12px; }
+  #ticker { flex: 1; color: var(--bone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ticker .who { color: var(--cyan); }
+  footer .fstat { color: var(--dim); white-space: nowrap; } footer .fstat b { color: var(--bone); }
+  #overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(3,5,10,.82); z-index: 5; }
+  #overlay .card { width: 620px; max-width: 92%; border: 1px solid var(--amber); background: #0a0f1c; padding: 22px 26px; }
+  #overlay h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: 3px; color: var(--amber); }
+  #overlay h3 { margin: 0 0 12px; font-size: 12px; letter-spacing: 2px; color: var(--cyan); font-weight: 400; }
+  #overlay p { font-size: 13px; line-height: 1.65; color: var(--bone); }
+  #overlay .big { font-size: 15px; }
+  #overlay .logline { color: var(--dim); font-size: 12px; line-height: 1.6; }
+  #overlay .logline b { color: var(--amber); }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="title">DEADLIGHT SALVAGE</span>
+    <span class="sector">ASHEN REACH &middot; SECTOR 7 &middot; FLEET AURELIA</span>
+    <span class="spacer"></span>
+    <span class="hstat"><span class="lbl">ARTIFACTS </span><b id="hArt">0/6</b></span>
+    <span class="hstat"><span class="lbl">SALVAGE </span><b id="hSal">0</b></span>
+    <span class="hstat"><span class="lbl">SCIENCE </span><b id="hSci">0</b></span>
+    <span class="hstat"><span class="lbl">SCORE </span><b id="hScore">0</b></span>
+    <span class="hstat"><span class="lbl">TIME </span><b id="hTime">00:00</b></span>
+  </header>
+  <div id="mid">
+    <aside id="left">
+      <div class="box"><h2>SHIP &mdash; SKIFF <span class="r">ISV PETREL</span></h2>
+        <div class="bar-row"><div class="bl"><span>FUEL</span><span class="v" id="vFuel">100</span></div>
+          <div class="bar" id="bFuel"><i class="fuel" style="width:100%"></i></div></div>
+        <div class="bar-row"><div class="bl"><span>HULL</span><span class="v" id="vHull">100</span></div>
+          <div class="bar" id="bHull"><i class="hull" style="width:100%"></i></div></div>
+        <div class="bar-row"><div class="bl"><span>OXYGEN</span><span class="v" id="vOxy">100</span></div>
+          <div class="bar" id="bOxy"><i class="oxy" style="width:100%"></i></div></div>
+        <div class="kv"><span class="k">VELOCITY</span><span class="v" id="vVel">0 m/s</span></div>
+        <div class="kv"><span class="k">DOCKED</span><span class="v amber" id="vDock">&mdash;</span></div>
+      </div>
+      <div class="box"><h2>CARGO &amp; CREW</h2>
+        <div class="kv"><span class="k">ALLOY SALVAGE</span><span class="v amber" id="vSal">0 t</span></div>
+        <div class="kv"><span class="k">ARTIFACTS</span><span class="v amber" id="vArt">0 / 6</span></div>
+        <div class="kv"><span class="k">SCIENCE</span><span class="v cyan" id="vSci">0</span></div>
+        <div class="kv"><span class="k">HULKS CHARTED</span><span class="v" id="vChart">0 / 6</span></div>
+        <div class="kv"><span class="k">FLEET MYSTERY</span><span class="v cyan" id="vMyst">0%</span></div>
+      </div>
+      <div class="box"><h2>ACTIONS</h2>
+        <button class="btn" id="btnScan">SCAN HULK <span class="key">Q</span></button>
+        <button class="btn primary" id="btnDock">DOCK &amp; BOARD <span class="key">E</span></button>
+        <button class="btn" id="btnCut">CUT ARTIFACT <span class="key">E</span></button>
+        <button class="btn" id="btnReturn">RETURN TO SKIFF <span class="key">E</span></button>
+        <button class="btn" id="btnMap">SECTOR MAP <span class="key">M</span></button>
+      </div>
+      <div class="box"><h2>CONTROLS</h2>
+        <div class="keys"><b>W A S D / arrows</b> &mdash; thrust / rover<br>
+        <b>Mouse</b> &mdash; click hulk to fly to it<br>
+        <b>Q</b> scan &nbsp; <b>E</b> dock / cut / return<br>
+        <b>M</b> sector map &nbsp; <b>R</b> restart<br>
+        <b>Space</b> brake &nbsp; <b>P</b> pause</div>
+      </div>
+    </aside>
+    <div id="stage">
+      <canvas id="game" aria-label="Deadlight Salvage: pilot a salvage skiff to derelict hulks, board them with a rover and recover artifacts and crew logs"></canvas>
+      <div id="modeTag">SECTOR FLIGHT &mdash; <b id="modeSub">FIND A HULK</b></div>
+      <div id="toast" style="display:none"></div>
+      <div id="overlay"><div class="card" id="overlayCard"></div></div>
+    </div>
+    <aside id="right">
+      <div class="box"><h2>OBJECTIVE</h2><div class="obj" id="objective"></div></div>
+      <div class="box"><h2>SECTOR MAP &mdash; ASHEN REACH</h2><canvas id="minimap" width="264" height="148"></canvas></div>
+      <div class="box"><h2>DISCOVERY LOG <span class="r" id="logCount">0/6</span></h2>
+        <ul id="logList"></ul></div>
+    </aside>
+  </div>
+  <footer>
+    <span id="ticker"><span class="who">PETREL&gt;</span> <span id="tickText">Expedition begins. Six hulks of the Aurelia fleet drift dead in the Reach. Board them. Learn what killed them.</span></span>
+    <span class="fstat">SEED <b>DEADLIGHT-7</b></span>
+    <span class="fstat">MODE <b id="fMode">SECTOR</b></span>
+    <span class="fstat">HULK <b id="fHulk">&mdash;</b></span>
+  </footer>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
